@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mera Command Assistant</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:20px;max-width:480px;margin-inline:auto}
+  h1{font-size:22px;text-align:center}
+  input,button,a.go{box-sizing:border-box;width:100%;font-size:18px;padding:14px;border-radius:12px;border:0;margin-top:10px}
+  input{background:#1e293b;color:#fff}
+  button{background:#2563eb;color:#fff}
+  #mic{background:#dc2626}
+  a.go{display:none;background:#16a34a;color:#fff;text-align:center;text-decoration:none}
+  #msg{margin-top:14px;min-height:24px}
+  li{margin:6px 0;color:#94a3b8}
+</style>
+</head>
+<body>
+<h1>🎙️ Mera Command Assistant</h1>
+<button id="mic">🎤 Bolo</button>
+<input id="cmd" placeholder="Command likho, jaise: youtube par gaane search karo">
+<button id="run">▶ Chalao</button>
+<div id="msg"></div>
+<a id="go" class="go">👉 Kholo</a>
+<ul>
+  <li>youtube kholo</li>
+  <li>youtube par arijit songs search karo</li>
+  <li>claude se pucho python kya hai</li>
+  <li>chatgpt se pucho resume kaise banaye</li>
+  <li>gemini se pucho aaj kya pakaye</li>
+  <li>download telegram</li>
+  <li>subscribe @YouTube</li>
+  <li>maps petrol pump</li>
+</ul>
+<script>
+const $ = id => document.getElementById(id);
+const q = encodeURIComponent;
+
+const HOME = {
+  youtube:"https://www.youtube.com", google:"https://www.google.com",
+  whatsapp:"https://wa.me/", instagram:"https://www.instagram.com",
+  facebook:"https://www.facebook.com", telegram:"https://t.me/",
+  claude:"https://claude.ai/new", chatgpt:"https://chatgpt.com",
+  gemini:"https://gemini.google.com/app", maps:"https://maps.google.com",
+  gmail:"https://mail.google.com", github:"https://github.com",
+  playstore:"https://play.google.com/store"
+};
+
+const SEARCH = {
+  youtube: t => "https://www.youtube.com/results?search_query=" + q(t),
+  google:  t => "https://www.google.com/search?q=" + q(t),
+  maps:    t => "https://www.google.com/maps/search/" + q(t),
+  playstore: t => "https://play.google.com/store/search?c=apps&q=" + q(t),
+  github:  t => "https://github.com/search?q=" + q(t),
+  claude:  t => "https://claude.ai/new?q=" + q(t),
+  chatgpt: t => "https://chatgpt.com/?q=" + q(t),
+  gemini:  () => HOME.gemini
+};
+
+// Bolne ke alag-alag tareeke ko ek naam me badlo
+const ALIAS = [
+  [/यूट्यूब|you tube/g,"youtube"], [/व्हाट्सएप|व्हाट्सऐप|whats app/g,"whatsapp"],
+  [/क्लॉड|क्लाउड|\bcloud\b/g,"claude"], [/जेमिनी/g,"gemini"],
+  [/चैट जीपीटी|चैटजीपीटी|chat gpt/g,"chatgpt"], [/गूगल/g,"google"],
+  [/इंस्टाग्राम/g,"instagram"], [/play store|प्ले स्टोर/g,"playstore"],
+  [/सर्च/g,"search"], [/खोलो|खोलें/g,"kholo"], [/डाउनलोड/g,"download"],
+  [/सब्सक्राइब/g,"subscribe"], [/पूछो/g,"pucho"]
+];
+
+const FILLER = /(^|\s)(open|kholo|khol do|search|karo|kar do|par|pe|pr|me|mein|se|pucho|poocho|ask|करो|पर|पे|में|से)(?=\s|$)/g;
+
+function parse(raw){
+  let s = raw.trim().toLowerCase();
+  for (const [re, name] of ALIAS) s = s.replace(re, name);
+
+  const sub = s.match(/@[\w.\-]+/);
+  if (s.includes("subscribe"))
+    return sub
+      ? {url:`https://www.youtube.com/${sub[0]}?sub_confirmation=1`, say:"Channel khul raha hai, Subscribe confirm karo"}
+      : {say:"Channel ka @handle bhi likho, jaise: subscribe @YouTube"};
+
+  const app = Object.keys(HOME).find(a => new RegExp(`\\b${a}\\b`).test(s));
+  let text = s.replace(app || "", " ").replace(FILLER, " ").replace(/\s+/g, " ").trim();
+
+  if (s.includes("download")){
+    text = s.replace("download", " ").replace(FILLER, " ").replace(/\s+/g, " ").trim();
+    return {url:SEARCH.playstore(text), say:`Play Store par "${text}". Install button aap dabao`};
+  }
+  if (!text && app) return {url:HOME[app], say:`${app} khul raha hai`};
+  if (!text) return {say:"Command samajh nahi aayi"};
+
+  const target = app && SEARCH[app] ? app : "google";
+  return {url:SEARCH[target](text), say:`${target}: ${text}`,
+          copy: target === "gemini" ? text : null};
+}
+
+function run(raw, fromTap){
+  const r = parse(raw);
+  $("msg").textContent = r.say;
+  const go = $("go");
+  go.style.display = r.url ? "block" : "none";
+  if (!r.url) return;
+  go.href = r.url;
+  if (r.copy){
+    // Gemini link se sawal nahi leta, isliye copy karke paste karna padta hai
+    go.onclick = () => navigator.clipboard?.writeText(r.copy);
+    $("msg").textContent = "Kholo dabao, sawal copy ho jayega, Gemini me paste karo";
+    return;
+  }
+  go.onclick = null;
+  location.href = r.url;
+}
+
+$("run").onclick = () => run($("cmd").value, true);
+$("cmd").onkeydown = e => { if (e.key === "Enter") run($("cmd").value, true); };
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+$("mic").onclick = () => {
+  if (!SR){ $("msg").textContent = "Is browser me voice nahi chalti. Chrome use karo"; return; }
+  const rec = new SR();
+  rec.lang = "en-IN";
+  rec.onstart = () => $("msg").textContent = "Sun raha hoon...";
+  rec.onresult = e => { const t = e.results[0][0].transcript; $("cmd").value = t; run(t); };
+  rec.onerror = e => $("msg").textContent = "Mic error: " + e.error;
+  rec.start();
+};
+</script>
+</body>
+</html>
